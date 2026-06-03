@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Simulador de Içamento - Prof. Nélio</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.4.0/p5.js"></script>
+    <style>
+        body { margin: 0; padding: 0; background-color: #fdfaf0; display: flex; justify-content: center; align-items: center; height: 100vh; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        #canvas-container { position: relative; box-shadow: 0 4px 15px rgba(0,0,0,0.05); border-radius: 12px; overflow: hidden; }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+
+<script>
+// --- VARIÁVEIS DE CONFIGURAÇÃO ---
+let s_massa, s_altura, s_potencia;
+let btn_iniciar, btn_reset;
+
+// --- ESTADO DA SIMULAÇÃO ---
+let subindo = false;
+let concluido = false;
+let tempoInicio = 0;
+let tempoGasto = 0;
+let yAtual = 550; // Posição visual do bloco
+let alturaFinalPx = 0;
+
+// --- CONSTANTES FÍSICAS ---
+const g = 9.81;
+const cv_para_watt = 735.5;
+
+function setup() {
+    let cnv = createCanvas(1000, 650);
+    cnv.parent('canvas-container');
+
+    // --- CRIAÇÃO DOS CONTROLES (ESTILO PASTEL) ---
+    // Massa (5 a 50kg)
+    s_massa = createSlider(5, 50, 25);
+    s_massa.position(50, 180);
+    s_massa.style('width', '180px');
+
+    // Altura (5 a 15m)
+    s_altura = createSlider(5, 15, 10);
+    s_altura.position(50, 260);
+    s_altura.style('width', '180px');
+
+    // Potência (0.5 a 15 cv)
+    s_potencia = createSlider(0.5, 15, 2, 0.1);
+    s_potencia.position(50, 340);
+    s_potencia.style('width', '180px');
+
+    // Botões
+    btn_iniciar = createButton('INICIAR IÇAMENTO');
+    btn_iniciar.position(50, 420);
+    btn_iniciar.style('padding', '12px 24px');
+    btn_iniciar.style('background-color', '#b8d8be'); // Verde Pastel
+    btn_iniciar.style('border', 'none');
+    btn_iniciar.style('border-radius', '6px');
+    btn_iniciar.style('cursor', 'pointer');
+    btn_iniciar.mousePressed(iniciarSimulacao);
+
+    btn_reset = createButton('REINICIAR');
+    btn_reset.position(50, 470);
+    btn_reset.style('padding', '12px 24px');
+    btn_reset.style('background-color', '#f2c6c2'); // Rosa/Pêssego Pastel
+    btn_reset.style('border', 'none');
+    btn_reset.style('border-radius', '6px');
+    btn_reset.style('cursor', 'pointer');
+    btn_reset.mousePressed(resetSimulacao);
+}
+
+function draw() {
+    background('#fdfaf0'); // Creme Pastel suave
+
+    // --- TÍTULOS ---
+    fill('#5d5d5d');
+    noStroke();
+    textSize(28);
+    textAlign(LEFT);
+    textStyle(BOLD);
+    text("Simulador de Potência e Trabalho", 50, 60);
+    textStyle(NORMAL);
+    textSize(18);
+    text("Prof. Nélio Neves Lima", 50, 90);
+
+    // --- LABELS DOS CONTROLES ---
+    textSize(15);
+    text(`Massa da Carga: ${s_massa.value()} kg`, 50, 170);
+    text(`Altura do Alvo: ${s_altura.value()} m`, 50, 250);
+    text(`Potência do Motor: ${s_potencia.value()} cv`, 50, 330);
+
+    // --- CÁLCULOS FÍSICOS ---
+    let m = s_massa.value();
+    let h = s_altura.value();
+    let p_watts = s_potencia.value() * cv_para_watt;
+    
+    // Tempo teórico: P = (m*g*h) / t  => t = (m*g*h) / P
+    let tempoTeorico = (m * g * h) / p_watts;
+    let velocidadeM_S = h / tempoTeorico;
+
+    // --- RÉGUA LATERAL ---
+    stroke('#d1d1d1');
+    strokeWeight(2);
+    line(850, 100, 850, 550);
+    for(let i = 0; i <= 15; i++) {
+        let yMark = map(i, 0, 15, 550, 100);
+        line(850, yMark, 865, yMark);
+        noStroke();
+        fill('#8e8e8e');
+        textSize(12);
+        textAlign(LEFT);
+        text(i + "m", 875, yMark + 5);
+        stroke('#d1d1d1');
+    }
+
+    // --- ANIMAÇÃO DO IÇAMENTO ---
+    if (subindo) {
+        let decorrido = (millis() - tempoInicio) / 1000;
+        if (decorrido < tempoTeorico) {
+            tempoGasto = decorrido;
+            // Mapeia a subida: 0 a altura escolhida
+            let alturaAtualMetros = decorrido * velocidadeM_S;
+            yAtual = map(alturaAtualMetros, 0, 15, 550, 100);
+        } else {
+            tempoGasto = tempoTeorico;
+            yAtual = map(h, 0, 15, 550, 100);
+            subindo = false;
+            concluido = true;
+        }
+    }
+
+    // --- DESENHO DO SISTEMA ---
+    // Cabo
+    stroke('#a3a3a3');
+    strokeWeight(3);
+    line(600, 50, 600, yAtual);
+
+    // Bloco (Azul Pastel)
+    rectMode(CENTER);
+    noStroke();
+    fill('#a7bed3'); 
+    rect(600, yAtual, 60, 60, 4);
+    
+    // Indicação de Altura Dinâmica
+    fill('#5d5d5d');
+    textSize(14);
+    let hExibida = map(yAtual, 550, 100, 0, 15);
+    text(`Altura Atual: ${hExibida.toFixed(2)} m`, 640, yAtual);
+
+    // --- CRONÔMETRO (CANTO SUPERIOR ESQUERDO) ---
+    fill('#ffffff');
+    stroke('#b8d8be');
+    strokeWeight(2);
+    rect(150, 580, 220, 70, 10);
+    
+    noStroke();
+    fill('#4a7c59');
+    textAlign(CENTER);
+    textSize(14);
+    text("CRONÔMETRO", 150, 570);
+    textSize(32);
+    textStyle(BOLD);
+    text(tempoGasto.toFixed(3) + " s", 150, 605);
+    textStyle(NORMAL);
+
+    // --- PAINEL DE RESULTADOS (APARECE NO FIM) ---
+    if(concluido) {
+        fill('#5d5d5d');
+        textAlign(LEFT);
+        textSize(16);
+        let trabalho = (m * g * h).toFixed(2);
+        text("--- Relatório Final ---", 400, 150);
+        text(`Trabalho realizado (W): ${trabalho} Joules`, 400, 180);
+        text(`Velocidade de Içamento: ${velocidadeM_S.toFixed(2)} m/s`, 400, 210);
+    }
+}
+
+function iniciarSimulacao() {
+    if(!subindo) {
+        resetSimulacao();
+        subindo = true;
+        tempoInicio = millis();
+    }
+}
+
+function resetSimulacao() {
+    subindo = false;
+    concluido = false;
+    tempoGasto = 0;
+    yAtual = 550;
+}
+</script>
+</body>
+</html>
